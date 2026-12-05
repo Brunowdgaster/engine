@@ -1,0 +1,72 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Dois trabalhos, e a divisao e por tempo de resposta.
+#
+# O `nucleo` nao precisa de Godot: C++, a referencia em Python, a derivacao a
+# mao e -- o mais importante -- a prova de ponto fixo contra `double` sob
+# quatro conjuntos de flags. Isso e o conteudo do projeto, e roda em segundos.
+#
+# O `godot` instala 65 MB de engine para responder uma pergunta so: o GDScript
+# chega ao mesmo byte? Separado, um erro no C++ nao espera por ele.
+
+jobs:
+  nucleo:
+    name: C++, Python e a prova do ponto fixo
+    runs-on: ubuntu-latest
+    # Medido nesta maquina: a suite inteira leva 10 s, e a maior parte sao as
+    # oito compilacoes da secao de flags. 10 min dao folga larga.
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: as versoes, no log
+        run: |
+          g++ --version | head -1
+          python3 --version
+
+      - name: a suite, sem o Godot
+        # P07_PULA_GODOT=1 diz que a ausencia do engine e esperada AQUI, e so
+        # aqui -- o outro trabalho roda sem a variavel e falha se ele sumir.
+        # A suite IMPRIME no fim que pulou o Godot: sem isso, "pulado" viraria
+        # uma forma silenciosa de nao verificar nada.
+        env:
+          P07_EXIGE: '1'
+          P07_PULA_GODOT: '1'
+        run: ./verifica.sh
+
+  godot:
+    name: C++ == GDScript, byte a byte
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: o Godot 3 do apt
+        env:
+          # A licao do p08: sem isto o apt pode bloquear num prompt do debconf
+          # que ninguem ve. E o `-qq` fica de fora de proposito -- foi ele que
+          # escondeu, naquele projeto, o apt abortando por um nome de pacote
+          # errado.
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y godot3
+          godot3 --version
+
+      - name: a suite inteira
+        env:
+          P07_EXIGE: '1'
+          # O Godot inicializa um renderizador mesmo com --no-window, e cai no
+          # llvmpipe (software) quando nao ha GPU -- medido em WSL, onde e
+          # exatamente esse o caso. O runner tem Mesa, entao o caminho e o
+          # mesmo.
+          GODOT_SILENCE_ROOT_WARNING: '1'
+        run: ./verifica.sh

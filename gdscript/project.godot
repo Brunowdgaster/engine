@@ -1,0 +1,18 @@
+; O projeto Godot minimo para rodar a simulacao headless.
+;
+; Nao ha cena, nao ha nó, nao ha janela: `godot3 --no-window -s sim.gd` roda
+; o script como MainLoop e sai. O `run/main_scene` vazio e deliberado -- se
+; houvesse cena, o engine a carregaria e isto deixaria de ser um teste do
+; NUCLEO para ser um teste do carregador de cenas.
+
+config_version=4
+
+[application]
+
+config/name="p07-engine -- simulacao deterministica"
+run/main_scene=""
+
+[rendering]
+
+; llvmpipe (software) ja basta: nada aqui desenha.
+quality/driver/driver_name="GLES2"

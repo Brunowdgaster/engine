@@ -1,0 +1,173 @@
+# engine — motor próprio vs. Godot, comparados em algo que dá para medir
+
+O plano deste projeto promete comparar **motor próprio vs. Godot vs. Unreal**.
+A comparação só vale se for sobre algo medível: *"qual é mais produtivo"* sem
+número é opinião, e *"qual renderiza mais bonito"* não é verificável num
+repositório.
+
+O que dá para medir — e o que decide se um motor serve para o gênero mais
+exigente — é **determinismo**.
+
+## O que este projeto NÃO afirma
+
+Que há renderização, janela, textura, som ou GIF de gameplay. **Não há.**
+
+O núcleo aqui é *headless* de propósito. Quando houver render, a linha do
+roadmap muda; até lá ela está marcada como **não cumprida**, não como feita.
+
+## Por que determinismo é a pergunta certa
+
+Não é preciosismo acadêmico. É a condição de existência de:
+
+- **lockstep multiplayer** (RTS, fighting games): a rede transmite só os
+  *inputs*, e cada máquina simula o resto. Um bit de divergência e os
+  jogadores passam a ver partidas diferentes;
+- **replays que não são vídeo**: um arquivo de 2 KB de inputs reproduz uma
+  partida de 40 minutos;
+- **testes de regressão de gameplay**: sem determinismo, *"o boss ficou mais
+  difícil?"* não tem resposta objetiva.
+
+E é a coisa que mais se perde sem ninguém notar, porque um jogo
+não-determinístico **parece funcionar perfeitamente** em sessão única.
+
+A especificação completa está em
+[`DETERMINISMO.md`](DETERMINISMO.md): Q16.16 em `int64`, 12 entidades, 600
+ticks, e a ordem dos quatro passos como parte normativa.
+
+## A prova que dá sentido a todo o resto
+
+A simulação **não usa ponto flutuante**. Essa é a decisão de projeto central,
+e é o que motores de lockstep de verdade fazem.
+
+Em vez de *afirmar* que `float` quebraria, a suíte **mede**: a mesma fonte, o
+mesmo algoritmo, a mesma ordem de operações, compilada com quatro conjuntos de
+flags.
+
+| | `-O0` | `-O2` | `-O3 -ffast-math` | `+ -march=native` |
+|---|---|---|---|---|
+| **ponto fixo** | `e3f83ca4` | `e3f83ca4` | `e3f83ca4` | `e3f83ca4` |
+| **`double`** | `fa6ca249` | `fa6ca249` | `93c4af9b` | `438863b7` |
+
+**Ponto fixo: 1 resultado. `double`: 3 resultados.** A divergência já aparece
+no tick 60 — `174.19368749999998` contra `174.19368750000001`.
+
+Nada no código mudou entre as colunas. O que mudou foi a liberdade que o
+compilador tem de reassociar somas que, em ponto flutuante, não são
+associativas.
+
+> Sem a linha do `double`, a linha do ponto fixo seria compatível com um teste
+> que aprova qualquer coisa. É a lição do `alu_defeituosa.v` do
+> [`p09-silicon`](https://github.com/Brunowdgaster/silicon) e, de forma mais
+> cara, de uma mutação que **não mutava** no
+> [`p08-tri-mobile`](https://github.com/Brunowdgaster/tri-mobile).
+
+## O detalhe que decide a portabilidade: `/` e nunca `>>`
+
+`mul(a, b)` divide por 65536. **Não desloca.**
+
+Deslocamento à direita de número negativo é **piso**; divisão inteira é
+**truncamento**. Para `-3`:
+
+```
+-3 >> 16    ==  -1     (piso)
+-3 / 65536  ==   0     (truncamento)
+```
+
+Medido nas duas linguagens **antes** de escrever uma linha de simulação: C++ e
+GDScript truncam igual, e ambas pisam igual no `>>`. A regra do spec é divisão
+porque é a que as duas garantem.
+
+## Cinco níveis, que não se misturam
+
+| nível | o que mostra |
+|---|---|
+| **a derivação à mão** | o tick 0 e o tick 1 conferem com a conta feita no papel |
+| **a concordância** | C++, Python e GDScript, `cmp` byte a byte |
+| **a reprodutibilidade** | 5 execuções, 1 resultado |
+| **a imunidade** | ponto fixo não muda com flag de compilador |
+| **a detecção** | `double` **tem de** mudar — senão o nível anterior não diz nada |
+
+```
+ok    tick 0 confere com a derivacao a mao do LEIA.md
+ok    tick 1 da entidade 0 confere com o exemplo trabalhado
+ok    C++ == Python, byte a byte
+ok    C++ == GDScript, byte a byte
+ok    5 execucoes, 1 resultado
+ok    ponto fixo: 1 resultado para as 4 flags (imune)
+ok    double: 3 resultados para as 4 flags -- NAO e imune
+```
+
+## Por que a referência é em **Python**
+
+Porque o `//` do Python é **piso**, não truncamento.
+
+C++ e GDScript truncam por conta própria. Uma terceira implementação numa
+linguagem que fizesse o mesmo herdaria o atalho junto — não seria uma terceira
+opinião, seria **a mesma opinião num terceiro sotaque**. Em Python a divisão
+truncada tem de ser *escrita*, e se o spec estivesse ambíguo quanto ao
+arredondamento, é ali que a ambiguidade apareceria.
+
+## E a derivação à mão estava errada — a implementação me corrigiu
+
+Derivei `px = 44238` para a entidade 0 no tick 1. As três implementações
+deram **`44237`**.
+
+A conta certa é `53673984 / 65536 = 819` **exato**: eu havia calculado
+`65536 × 818 = 53608448`, visto um resto de `65536`, e lido isso como sobra
+fracionária em vez de perceber que era **mais um múltiplo inteiro**.
+
+Vale registrar a direção: aqui a implementação corrigiu a mão, e não o
+contrário. O cruzamento só funcionou **por não haver lado privilegiado** — se
+o esperado tivesse saído de uma implementação, o erro teria virado o valor de
+referência e a suíte ficaria verde para sempre sobre ele.
+
+Está registrado em [`esperado/LEIA.md`](esperado/LEIA.md), com a conta errada
+ao lado da certa.
+
+## GDScript, e dois tropeços que valeram o tempo
+
+[`gdscript/sim.gd`](gdscript/sim.gd) roda a **mesma** simulação dentro do
+Godot 3.6.2, headless. É o outro lado da comparação que o projeto promete.
+
+**1. O ponto de entrada é `_initialize()`, não `main()`.** Um `main()` nunca é
+chamado: o `SceneTree` entra no loop e roda para sempre. A primeira tentativa
+travou por 10 minutos antes de eu perceber.
+
+**2. A saída vai para arquivo, não para a tela.** O engine escreve a versão,
+um aviso de root e a linha do renderizador OpenGL em `stdout` **antes** do
+script rodar. Comparar `stdout` exigiria filtrar esse banner — e um filtro é
+mais uma coisa capaz de errar calada. Escrever num arquivo elimina o problema
+em vez de contorná-lo.
+
+## Rodar
+
+```bash
+sudo apt-get install -y g++ godot3
+./verifica.sh                 # pula o que faltar
+P07_EXIGE=1 ./verifica.sh     # pular passa a FALHAR (é o que a CI usa)
+```
+
+## Estrutura
+
+```
+DETERMINISMO.md        a especificação normativa
+cpp/engine.cpp         o motor (o papel de C++ no plano)
+cpp/engine_float.cpp   a MESMA simulação com double — alvo da detecção
+python/referencia.py   a terceira implementação, em Python de propósito
+gdscript/sim.gd        a mesma simulação no Godot 3, headless
+esperado/LEIA.md       a derivação à mão, e o erro dela
+verifica.sh            roda tudo; P07_EXIGE torna "pulado" em "falhou"
+```
+
+## O que está bloqueado, e não esquecido
+
+**Unreal Blueprints** exige conta Epic e um download de dezenas de GB. Fica
+declarado como bloqueado.
+
+Das linguagens que o plano lista para este projeto, **C++, C#, Lua, HLSL e
+GLSL já constam** em outros projetos deste portfólio — então o `engine` vale
+mais por fechar uma dimensão do plano do que por contagem.
+
+## Licença
+
+MIT — ver [LICENSE](LICENSE).
