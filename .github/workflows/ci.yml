@@ -69,7 +69,16 @@ jobs:
           # nome do pacote de novo -- que foi o palpite que eu ja tinha feito
           # uma vez.
           sudo add-apt-repository -y universe
-          sudo apt-get update -qq
+          # Sem `-qq`: na ida anterior ele escondeu se os indices do universe
+          # foram mesmo baixados. Um `update` silencioso que falha parcialmente
+          # e indistinguivel de um que funciona.
+          sudo apt-get update
+          echo '--- as fontes que o apt tem, depois de habilitar o universe ---'
+          grep -rhoE 'https?://[^ ]+ +[a-z-]+ +.*' /etc/apt/sources.list.d/ /etc/apt/sources.list 2>/dev/null | head -8
+          grep -rh 'Components' /etc/apt/sources.list.d/ 2>/dev/null | head -4
+          echo '--- o universe tem QUANTOS pacotes no indice? ---'
+          apt-cache stats 2>/dev/null | head -3
+          apt-cache search '^godot' || echo '(nenhum pacote comecando com godot)'
           # `godot3-server` e a build HEADLESS de verdade: nenhum
           # renderizador, nada de OpenGL. A primeira versao deste passo pedia
           # `godot3` e o runner respondeu
