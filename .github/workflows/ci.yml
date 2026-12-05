@@ -58,15 +58,32 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y godot3
-          godot3 --version
+          # `godot3-server` e a build HEADLESS de verdade: nenhum
+          # renderizador, nada de OpenGL. A primeira versao deste passo pedia
+          # `godot3` e o runner respondeu
+          # `Package 'godot3' has no installation candidate` -- o pacote esta
+          # no universe do noble, mas nao foi oferecido aqui.
+          #
+          # Trocar pela build de servidor resolve o caso e e melhor pelo
+          # proprio merito: deixa de fazer a verificacao depender de Mesa
+          # estar presente, o que nao tem nada a ver com o que se quer medir.
+          # Verificado localmente que as duas builds dao a MESMA saida.
+          #
+          # Se um dia nem esta existir, o diagnostico fica no log em vez de um
+          # exit 100 pelado.
+          if ! sudo apt-get install -y godot3-server; then
+            echo '--- o que o apt conhece com esse nome: ---'
+            apt-cache search godot || true
+            apt-cache policy godot3-server godot3 || true
+            exit 1
+          fi
+          godot3-server --version
 
       - name: a suite inteira
         env:
           P07_EXIGE: '1'
-          # O Godot inicializa um renderizador mesmo com --no-window, e cai no
-          # llvmpipe (software) quando nao ha GPU -- medido em WSL, onde e
-          # exatamente esse o caso. O runner tem Mesa, entao o caminho e o
-          # mesmo.
+          # A build de servidor nao inicializa renderizador nenhum, entao
+          # nao ha dependencia de Mesa nem de GPU. Esta variavel so cala um
+          # aviso quando o engine roda como root.
           GODOT_SILENCE_ROOT_WARNING: '1'
         run: ./verifica.sh

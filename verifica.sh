@@ -131,27 +131,40 @@ fi
 
 # ---------------------------------------------------------------- o Godot
 cabecalho "gdscript/ -- o outro lado da comparacao que o projeto promete"
+# Prefere `godot3-server`: e a build HEADLESS de verdade, sem renderizador
+# nenhum. O `godot3` comum inicializa OpenGL mesmo com `--no-window` e cai no
+# llvmpipe quando nao ha GPU -- funciona, mas faz a verificacao depender de
+# Mesa estar presente, o que nao tem nada a ver com o que se quer medir.
+#
+# E nao foi preferencia estetica: a CI respondeu
+# `Package 'godot3' has no installation candidate` no runner, enquanto a build
+# de servidor instalou. Verificado que as duas dao a MESMA saida, byte a byte.
+GODOT=""
+for cand in godot3-server godot3; do
+    if tem "$cand"; then GODOT="$cand"; break; fi
+done
+
 # O ponto de entrada de um script `-s` e `_initialize()`. Um `main()` nunca e
 # chamado: o SceneTree entra no loop e roda PARA SEMPRE -- a primeira
 # tentativa travou 10 minutos por isso.
 #
 # E a saida vai para ARQUIVO, nao para a tela: o engine escreve versao, aviso
-# de root e a linha do renderizador em stdout antes do script rodar. Filtrar
-# esse banner seria mais uma coisa capaz de errar calada.
+# de root e (no godot3 comum) a linha do renderizador em stdout antes do
+# script rodar. Filtrar esse banner seria mais uma coisa capaz de errar calada.
 if [ -n "${P07_PULA_GODOT:-}" ]; then
     ADIADO=1
-    printf '  %s  Godot adiado para o trabalho dedicado da CI
-' "$(cinza nota)"
-elif ! tem godot3; then
+    printf '  %s  Godot adiado para o trabalho dedicado da CI\n' "$(cinza nota)"
+elif [ -z "$GODOT" ]; then
+    pula "Godot ausente: sudo apt-get install godot3-server"
     pula "godot3 ausente: sudo apt-get install godot3"
 elif [ ! -x build/engine ]; then
     pula "sem o motor nao ha com que comparar o Godot"
 else
     alvo="$(pwd)/build/gd.txt"
     rm -f "$alvo"
-    if GD_SAIDA="$alvo" timeout 300 godot3 --no-window --path gdscript -s sim.gd \
+    if GD_SAIDA="$alvo" timeout 300 "$GODOT" --path gdscript -s sim.gd \
             >build/godot.log 2>&1 && [ -f "$alvo" ]; then
-        passa "o GDScript roda headless e grava a saida"
+        passa "o GDScript roda headless e grava a saida via $GODOT"
     else
         falha "o GDScript nao produziu saida"
         grep -iE 'error|SCRIPT|parse' build/godot.log | head -4 | sed 's/^/        /'
@@ -168,7 +181,7 @@ else
 
     alvoc="$(pwd)/build/gdc.txt"
     rm -f "$alvoc"
-    GD_SAIDA="$alvoc" GD_COMPLETO=1 timeout 300 godot3 --no-window --path gdscript \
+    GD_SAIDA="$alvoc" GD_COMPLETO=1 timeout 300 "$GODOT" --path gdscript \
         -s sim.gd >/dev/null 2>&1
     if [ -f "$alvoc" ] && cmp -s build/cppc.txt "$alvoc"; then
         passa "C++ == GDScript tambem no estado completo"

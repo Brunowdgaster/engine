@@ -134,15 +134,25 @@ chamado: o `SceneTree` entra no loop e roda para sempre. A primeira tentativa
 travou por 10 minutos antes de eu perceber.
 
 **2. A saída vai para arquivo, não para a tela.** O engine escreve a versão,
-um aviso de root e a linha do renderizador OpenGL em `stdout` **antes** do
-script rodar. Comparar `stdout` exigiria filtrar esse banner — e um filtro é
-mais uma coisa capaz de errar calada. Escrever num arquivo elimina o problema
-em vez de contorná-lo.
+um aviso de root e a linha do renderizador em `stdout` **antes** do script
+rodar. Comparar `stdout` exigiria filtrar esse banner — e um filtro é mais uma
+coisa capaz de errar calada. Escrever num arquivo elimina o problema em vez de
+contorná-lo.
+
+**3. A build certa é `godot3-server`, não `godot3`.** O `godot3` comum
+inicializa OpenGL mesmo com `--no-window`, e cai no llvmpipe quando não há
+GPU — funciona, mas faz a verificação depender de o Mesa estar presente, o
+que não tem nada a ver com o que se quer medir.
+
+Isso não virou preferência estética: a CI respondeu
+`Package 'godot3' has no installation candidate` no runner, enquanto a build
+de servidor instalou normalmente. As duas produzem a **mesma saída byte a
+byte** — verificado antes da troca, não depois.
 
 ## Rodar
 
 ```bash
-sudo apt-get install -y g++ godot3
+sudo apt-get install -y g++ godot3-server
 ./verifica.sh                 # pula o que faltar
 P07_EXIGE=1 ./verifica.sh     # pular passa a FALHAR (é o que a CI usa)
 ```
@@ -154,7 +164,7 @@ DETERMINISMO.md        a especificação normativa
 cpp/engine.cpp         o motor (o papel de C++ no plano)
 cpp/engine_float.cpp   a MESMA simulação com double — alvo da detecção
 python/referencia.py   a terceira implementação, em Python de propósito
-gdscript/sim.gd        a mesma simulação no Godot 3, headless
+gdscript/sim.gd        a mesma simulação no Godot 3, headless de verdade
 esperado/LEIA.md       a derivação à mão, e o erro dela
 verifica.sh            roda tudo; P07_EXIGE torna "pulado" em "falhou"
 ```
