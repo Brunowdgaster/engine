@@ -1,3 +1,25 @@
+# Fim de linha: LF para tudo, com as excecoes declaradas abaixo.
+#
+# ## Por que a regra geral veio depois
+#
+# Este arquivo listava extensoes uma a uma. Enumerar extensoes falha por
+# OMISSAO: o arquivo seguinte que alguem criar nao estara na lista, e o
+# sintoma nao menciona fim de linha.
+#
+# A medicao de quais extensoes rastreadas ficavam SEM regra deu:
+#
+#     gitattributes gitignore gitkeep godot
+#
+# Nenhum deles e executado, entao o impacto aqui era baixo -- mas o padrao
+# que os deixou de fora e o mesmo que no p08 omitiu duas linguagens.
+#
+# `* text=auto eol=lf` cobre tudo. As regras especificas ficam porque
+# DOCUMENTAM quais arquivos importam e por que.
+#
+# A ORDEM importa: no .gitattributes a ultima regra que casa vence, entao a
+# geral tem de vir PRIMEIRO e as excecoes depois dela.
+* text=auto eol=lf
+
 *.sh text eol=lf
 *.cpp text eol=lf
 *.py text eol=lf
