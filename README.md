@@ -1,5 +1,77 @@
 # engine — motor próprio vs. Godot, comparados em algo que dá para medir
 
+<!-- APRESENTACAO: gerado por p12-toolbelt/lua/apresenta.lua -->
+
+## Sobre este repositório
+
+Este é **um de catorze repositórios** de um portfólio cuja finalidade é demonstrar
+domínio do **maior número possível de linguagens de programação** — hoje
+**102 linguagens distintas**, e cada uma **verificada por execução**, não
+por aparecer numa lista.
+
+O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
+por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
+**roda** e compara o resultado com uma referência independente — e quando
+essa suíte passa na integração contínua, numa máquina limpa. São
+**121 de 132** itens feitos no conjunto.
+
+O índice — o plano dos catorze projetos, o ambiente completo e a contagem
+auditável — está em
+**[poliglota](https://github.com/Brunowdgaster/poliglota)**.
+
+### As seis linguagens deste projeto
+
+- **C#**
+- **C++**
+- **GDScript**
+- **GLSL**
+- **HLSL**
+- **Lua**
+
+### As ferramentas usadas, e por quê
+
+Motor próprio contra Godot, comparados em **determinismo** — a única coisa
+medível numa comparação de motores. `g++` compila o motor, `godot3-server`
+roda a versão em GDScript **sem janela**, `lua5.4` é a quarta implementação e
+o sistema de *mods*, o `.NET 10` (ação oficial) é a quinta, e
+`glslang-tools` + `spirv-tools` compilam e validam os passos em GLSL e HLSL
+para SPIR-V.
+
+Cada ferramenta prova algo que as outras não: o `.NET` com
+`CheckForOverflowUnderflow` faz a aritmética **levantar** no estouro — é a
+única das cinco capaz de provar que *nenhuma multiplicação* estourou. O Lua
+é a única onde um `float` vazado é possível **e** detectável (`math.type`),
+porque `string.format("%d", 3.0)` imprime `3` e o vazamento seria invisível
+na comparação byte a byte.
+
+Toda ferramenta instalada para este portfólio está registrada no
+**[AMBIENTE.md](https://github.com/Brunowdgaster/poliglota/blob/main/AMBIENTE.md)**
+do índice — com versão, tamanho em disco, **o comando que a desinstala**
+e o motivo de ela existir. **Nada foi pago**: a regra declarada do
+portfólio é usar apenas o que é gratuito e sem cadastro.
+
+### Como foi desenvolvido
+
+Cinco implementações independentes, 600 *ticks*, e o mesmo estado **byte a
+byte**. O placar não é escrito à mão: ele é **contado** em tempo de execução,
+e vale `quatro` quando o Godot está ausente.
+
+Os *shaders* fazem **3 dos 4 passos** da simulação, e o motivo é o conteúdo:
+o passo 4 resolve colisões iterando pares em ordem lexicográfica, e troca de
+velocidades **não comuta** — invocações de *compute shader* não têm ordem
+definida, então é exatamente ali que paralelismo e determinismo se
+contradizem. O `frontend` HLSL do glslang não tem `int64_t`, o que forçou
+emular o produto em *limbs* de 16 bits — verificado contra `int64` nos
+**7299** pares reais.
+
+O método é o mesmo nos catorze repositórios: **a afirmação
+vem sempre com o comando que a verifica**. Quando uma ferramenta falta, a
+suíte diz `pulado` em vez de passar em silêncio — e a variável de
+ambiente **`P07_EXIGE=1`** transforma pulo em falha, que é o modo que a
+integração contínua usa. *Verde porque a ferramenta faltou* não é verde.
+
+<!-- FIM APRESENTACAO -->
+
 O plano deste projeto promete comparar **motor próprio vs. Godot vs. Unreal**.
 A comparação só vale se for sobre algo medível: *"qual é mais produtivo"* sem
 número é opinião, e *"qual renderiza mais bonito"* não é verificável num
