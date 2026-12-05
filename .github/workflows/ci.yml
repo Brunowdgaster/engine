@@ -46,7 +46,7 @@ on:
 
 jobs:
   nucleo:
-    name: C++, Python e a prova do ponto fixo
+    name: C++, Python, Lua, C#, os shaders e a prova do ponto fixo
     runs-on: ubuntu-latest
     # Medido nesta maquina: a suite inteira leva 10 s, e a maior parte sao as
     # oito compilacoes da secao de flags. 10 min dao folga larga.
@@ -55,10 +55,34 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: as cinco toolchains que faltavam
+        # lua5.4 pelo `//` que e PISO (a divisao truncada tem de ser escrita)
+        # e por `math.type`, que e a guarda de float que so o Lua pode ter.
+        #
+        # glslang-tools porque sem o `spirv-dis` a afirmacao central dos
+        # shaders -- ZERO instrucoes de ponto flutuante no modulo -- nao e
+        # medida. Afirmacao nao medida nao entra no verde: o
+        # shaders/confere.sh FALHA se o spirv-dis faltar, em vez de pular.
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq               --no-install-recommends               lua5.4 glslang-tools spirv-tools < /dev/null
+          # O pacote instala `lua5.4`; a suite chama `lua`.
+          if ! command -v lua >/dev/null 2>&1; then
+            sudo ln -s "$(command -v lua5.4)" /usr/local/bin/lua
+          fi
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
       - name: as versoes, no log
         run: |
           g++ --version | head -1
           python3 --version
+          lua -v
+          dotnet --version
+          glslangValidator --version | head -2
+          spirv-dis --version | head -1
 
       - name: a suite, sem o Godot
         # P07_PULA_GODOT=1 diz que a ausencia do engine e esperada AQUI, e so

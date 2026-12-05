@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A QUINTA implementacao da mesma simulacao.
+
+       `CheckForOverflowUnderflow` e a razao de o C# estar aqui, e nao um
+       detalhe de configuracao. Ver o cabecalho de Sim.cs: as outras quatro
+       implementacoes DAO A VOLTA em silencio num estouro de inteiro, e esta
+       e a unica que LEVANTA.
+
+       `TreatWarningsAsErrors` e a mesma politica do csharp/ do
+       p13-legacy-bridge e do porte em F# do p02-forge-lang: num projeto cuja
+       prova e comparacao byte a byte, um aviso ignorado e uma divergencia
+       esperando acontecer. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>sim</AssemblyName>
+    <RootNamespace>Sim</RootNamespace>
+  </PropertyGroup>
+
+</Project>

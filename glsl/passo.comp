@@ -1,0 +1,102 @@
+#version 450
+#extension GL_ARB_gpu_shader_int64 : require
+
+// passo.comp -- os passos 1 a 3 de um tick, em GLSL, no mesmo ponto fixo.
+//
+//     glslangValidator -V --target-env vulkan1.0 -o passo.spv glsl/passo.comp
+//
+// ## O que este shader afirma, e o que NAO afirma
+//
+// NAO afirma execucao. Nao ha GPU nem driver Vulkan nesta maquina, e um
+// shader que "deve funcionar" nao e verificacao. O nivel declarado e o mesmo
+// do p06-gpu-arena: COMPILADO e validado.
+//
+// O que ele afirma e verificavel sem GPU, e e sobre determinismo -- que e o
+// eixo deste projeto:
+//
+//     o SPIR-V gerado nao contem UMA instrucao de ponto flutuante.
+//
+// Isso nao e opiniao sobre o codigo: e uma contagem no modulo desmontado, e o
+// `shaders/confere.sh` falha se nao for zero. Num motor deterministico, um
+// `float` que entre no passo de simulacao e a divergencia de lockstep que
+// aparece num cliente, dez minutos depois.
+//
+// ## Por que so os passos 1 a 3
+//
+// O passo 4 do DETERMINISMO.md e a colisao, sobre pares (i,j) com i<j EM
+// ORDEM LEXICOGRAFICA -- e a ordem e parte da especificacao, porque a troca
+// de velocidades nao comuta.
+//
+// Um shader de computacao executa as invocacoes sem ordem definida entre si.
+// Entao o passo 4 nao e "difícil de paralelizar": ele e a parte onde
+// paralelismo e determinismo se contradizem, e fazer esse passo aqui daria um
+// resultado plausivel e nao reproduzivel.
+//
+// Os passos 1 a 3 sao por entidade e independentes, e estes sim cabem.
+//
+// ## E por que int64_t, que e EXTENSAO e nao nucleo
+//
+// Medido: `mul(a, b)` recebe `a` entre -1.692.064 e 1.692.064, e `b` igual a
+// 1092 ou 58982. O produto chega a 9,98e10 -- acima do int32 (2,1e9) e acima
+// tambem do uint32 (4,29e9).
+//
+// Entao o mesmo passo nao cabe em 32 bits. Em GLSL ha `int64_t`, atras da
+// extensao GL_ARB_gpu_shader_int64. O par deste arquivo, `hlsl/passo.hlsl`,
+// NAO tem essa saida -- o `glslangValidator` nao conhece `int64_t` em HLSL --
+// e por isso ele emula a multiplicacao em limbs de 16 bits.
+
+layout(local_size_x = 12) in;
+
+layout(std430, binding = 0) buffer Estado {
+    int64_t px[12];
+    int64_t py[12];
+    int64_t vx[12];
+    int64_t vy[12];
+};
+
+const int64_t UM          = 65536L;
+const int64_t DT          = 1092L;
+const int64_t G           = -9L * 65536L;
+const int64_t MUNDO       = 64L * 65536L;
+const int64_t RESTITUICAO = 58982L;
+
+// O `/` do SPIR-V sobre inteiro assinado e `OpSDiv`, cujo arredondamento a
+// especificacao define como EM DIRECAO A ZERO -- que e o que o spec deste
+// projeto manda. Entao, diferente de Python e Lua, nao e preciso escrever
+// `tdiv`: a instrucao ja faz o certo.
+//
+// Vale a mesma ressalva do csharp/Sim.cs: concordancia que vem de graca nao e
+// evidencia. O `confere.sh` verifica que `OpSDiv` esta presente, para que a
+// afirmacao seja sobre o modulo gerado e nao sobre minha leitura da norma.
+int64_t mulfix(int64_t a, int64_t b) {
+    return (a * b) / UM;
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= 12u) return;
+
+    // 1. gravidade
+    int64_t g = mulfix(G, DT);
+    vy[i] += g;
+
+    // 2. integracao, com o vy JA atualizado pelo passo 1
+    px[i] += mulfix(vx[i], DT);
+    py[i] += mulfix(vy[i], DT);
+
+    // 3. paredes
+    if (px[i] < 0L) {
+        px[i] = -px[i];
+        vx[i] = mulfix(-vx[i], RESTITUICAO);
+    } else if (px[i] > MUNDO) {
+        px[i] = 2L * MUNDO - px[i];
+        vx[i] = mulfix(-vx[i], RESTITUICAO);
+    }
+    if (py[i] < 0L) {
+        py[i] = -py[i];
+        vy[i] = mulfix(-vy[i], RESTITUICAO);
+    } else if (py[i] > MUNDO) {
+        py[i] = 2L * MUNDO - py[i];
+        vy[i] = mulfix(-vy[i], RESTITUICAO);
+    }
+}

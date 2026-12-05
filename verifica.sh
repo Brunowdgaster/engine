@@ -15,7 +15,7 @@
 # Cinco niveis, que nao se misturam:
 #
 #   1. a derivacao A MAO do tick 0 e do tick 1 confere;
-#   2. tres implementacoes independentes concordam byte a byte;
+#   2. cinco implementacoes independentes concordam byte a byte;
 #   3. a mesma implementacao repetida da a mesma saida;
 #   4. o ponto fixo e IMUNE a flag de compilador;
 #   5. a variante com `double` NAO e imune -- sem isso, o nivel 4 nao
@@ -26,6 +26,11 @@ cd "$(dirname "$0")"
 
 EXIGE="${P07_EXIGE:-}"
 falhas=0
+# Quantas implementacoes concordaram byte a byte com o C++. CONTADO de
+# verdade: o rodape desta suite dizia que o numero era contado e o escrevia a
+# mao (`quantas=duas` ou `quantas=tres`), e envelheceu na primeira vez que uma
+# implementacao entrou. Agora cada comparacao que passa incrementa aqui.
+CONCORDAM=1   # o C++ e a base da comparacao, e conta como uma
 pulados=0
 ADIADO=""   # verdadeiro quando esta execucao NAO verificou o Godot
 
@@ -114,6 +119,7 @@ else
     python3 python/referencia.py > build/py.txt
     if cmp -s build/cpp.txt build/py.txt; then
         passa "C++ == Python, byte a byte"
+        CONCORDAM=$((CONCORDAM + 1))
     else
         falha "C++ e Python divergem"
         diff build/cpp.txt build/py.txt | head -6 | sed 's/^/        /'
@@ -126,6 +132,131 @@ else
     else
         falha "divergem no estado completo"
         diff build/cppc.txt build/pyc.txt | head -6 | sed 's/^/        /'
+    fi
+fi
+
+# ------------------------------------------------- a QUARTA: Lua, os mods
+cabecalho "lua/ -- a quarta implementacao, e a guarda que so ela pode ter"
+# O plano poe Lua como sistema de MODS. Num motor deterministico isso tem um
+# requisito que ninguem enuncia: o script roda DENTRO do passo de simulacao,
+# entao um float que ele introduza quebra o lockstep -- num cliente, num tick
+# qualquer, dez minutos depois.
+#
+# E o Lua 5.4 e a UNICA das cinco implementacoes onde esse vazamento e
+# possivel E detectavel de dentro do programa:
+#
+#   C++, GDScript, C#   impossivel: o tipo e estatico
+#   Python              possivel, e `%d` imprime float igual a inteiro
+#   Lua 5.4             possivel, e `math.type` pega
+if ! tem lua || [ ! -x build/engine ]; then
+    pula "sem lua ou sem o motor"
+else
+    ./build/engine > build/cpp.txt
+    lua lua/sim.lua > build/lua.txt
+    if cmp -s build/cpp.txt build/lua.txt; then
+        passa "C++ == Lua, byte a byte"
+        CONCORDAM=$((CONCORDAM + 1))
+    else
+        falha "C++ e Lua divergem"
+        diff build/cpp.txt build/lua.txt | head -6 | sed 's/^/        /'
+    fi
+
+    ./build/engine --completo > build/cppc.txt
+    lua lua/sim.lua --completo > build/luac.txt
+    if cmp -s build/cppc.txt build/luac.txt; then
+        passa "C++ == Lua tambem no completo ($(wc -l < build/luac.txt) linhas)"
+    else
+        falha "C++ e Lua divergem no completo"
+        diff build/cppc.txt build/luac.txt | head -6 | sed 's/^/        /'
+    fi
+
+    # A guarda TEM de disparar. Uma guarda que nao dispara nao mede nada --
+    # tres mutantes deste portfolio ja foram descartados por isso.
+    if lua lua/sim.lua --tipos > build/luatipos.txt 2>&1; then
+        falha "a guarda de tipo do Lua NAO disparou com um float"
+    else
+        if grep -q "FLOAT vazou" build/luatipos.txt; then
+            passa "e a guarda de tipo aborta quando um float entra (codigo 70)"
+        else
+            falha "a guarda abortou, mas sem a mensagem esperada"
+            head -3 build/luatipos.txt | sed 's/^/        /'
+        fi
+    fi
+fi
+
+# ----------------------------------------- a QUINTA: C#, e a prova do estouro
+cabecalho "csharp/ -- a quinta, e a unica que LEVANTA no estouro"
+# O que o C# NAO traz: o `/` dele trunca em direcao a zero, igual a C++ e
+# GDScript. Entao `Tdiv` e uma barra, e a concordancia com o C++ nessa
+# operacao vem DE GRACA -- nao e evidencia, pela mesma razao que o porte em
+# Vala do p01 acerta os casos de sinal porque compila para C.
+#
+# O que ele traz: `CheckForOverflowUnderflow`. Das cinco implementacoes,
+# C++/Lua/GDScript dao a volta em silencio e o Python nunca estoura (e por
+# isso tambem nunca avisa). So esta LEVANTA -- entao bater byte a byte nos 600
+# ticks aqui diz mais: diz que nenhuma multiplicacao estourou no caminho.
+if ! tem dotnet || [ ! -x build/engine ]; then
+    pula "sem dotnet ou sem o motor"
+elif ! dotnet build csharp -c Release -v q --nologo > build/cs_build.log 2>&1; then
+    falha "o C# nao compilou"
+    grep -E "error|warn" build/cs_build.log | head -4 | sed 's/^/        /'
+else
+    DLL=$(ls csharp/bin/Release/net*/sim.dll 2>/dev/null | head -1)
+    if [ -z "$DLL" ]; then
+        falha "o build do C# passou mas a dll nao apareceu"
+    else
+        ./build/engine > build/cpp.txt
+        dotnet "$DLL" > build/cs.txt
+        if cmp -s build/cpp.txt build/cs.txt; then
+            passa "C++ == C#, byte a byte"
+        CONCORDAM=$((CONCORDAM + 1))
+        else
+            falha "C++ e C# divergem"
+            diff build/cpp.txt build/cs.txt | head -6 | sed 's/^/        /'
+        fi
+
+        ./build/engine --completo > build/cppc.txt
+        dotnet "$DLL" --completo > build/csc.txt
+        if cmp -s build/cppc.txt build/csc.txt; then
+            passa "C++ == C# tambem no completo"
+        else
+            falha "C++ e C# divergem no completo"
+            diff build/cppc.txt build/csc.txt | head -6 | sed 's/^/        /'
+        fi
+
+        # Sem isto, "a aritmetica e checked" seria uma linha do csproj em que
+        # se acredita. Com isto, e uma OverflowException observada.
+        if dotnet "$DLL" --estouro > build/csest.txt 2>&1            && grep -q OverflowException build/csest.txt; then
+            passa "e o checked do csproj esta ligado: OverflowException observada"
+        else
+            falha "o checked do C# nao levantou -- o csproj perdeu a propriedade"
+            tail -3 build/csest.txt | sed 's/^/        /'
+        fi
+    fi
+fi
+
+# ------------------------------------- os shaders: GLSL e HLSL, nivel COMPILADO
+cabecalho "glsl/ e hlsl/ -- zero ponto flutuante, contado no modulo"
+# Nao ha GPU nem driver Vulkan aqui, e shader que "deve funcionar" nao e
+# verificacao. O nivel declarado e o do p06-gpu-arena: COMPILADO e validado.
+#
+# Mas a afirmacao que se PODE verificar sem GPU e justamente o eixo deste
+# projeto: que o modulo SPIR-V nao contem UMA instrucao de ponto flutuante.
+# Isso e uma contagem no desmontado, nao uma opiniao sobre o fonte.
+#
+# E o achado: o HLSL aqui NAO TEM int64_t (quem o implementa e o DXC, sem
+# pacote livre), e 32 bits nao bastam -- o produto chega a 9,98e10. Entao o
+# HLSL emula em limbs de 16 bits, e a emulacao e conferida contra int64 na CPU
+# nos 7.299 pares que a simulacao realmente produz.
+if ! tem glslangValidator; then
+    pula "glslangValidator ausente (pacote glslang-tools)"
+else
+    if bash shaders/confere.sh > build/shaders.txt 2>&1; then
+        passa "os dois shaders compilam, validam e nao tem ponto flutuante"
+        grep -E "OpTypeInt 64 1:|emulacao bate|produto maximo" build/shaders.txt             | sed 's/^ */        /'
+    else
+        falha "a conferencia dos shaders falhou"
+        grep -E "FALHA" build/shaders.txt | head -4 | sed 's/^/        /'
     fi
 fi
 
@@ -173,6 +304,7 @@ else
     if [ -f "$alvo" ]; then
         if cmp -s build/cpp.txt "$alvo"; then
             passa "C++ == GDScript, byte a byte"
+        CONCORDAM=$((CONCORDAM + 1))
         else
             falha "C++ e GDScript divergem"
             diff build/cpp.txt "$alvo" | head -6 | sed 's/^/        /'
@@ -277,10 +409,21 @@ fi
 if [ "$pulados" -gt 0 ]; then
     printf '\n\033[33mpassou, com %d pulado(s)\033[0m -- use P07_EXIGE=1 para exigir todos\n' "$pulados"
 else
-    # O numero de implementacoes e CONTADO, nao escrito a mao: em modo sem
-    # Godot sao duas, e dizer "tres" ali seria falso -- o aviso logo abaixo
-    # nao desfaz uma afirmacao errada, so a acompanha.
-    if [ -n "$ADIADO" ]; then quantas=duas; else quantas=tres; fi
+    # O numero de implementacoes e CONTADO, e desta vez de verdade.
+    #
+    # Este bloco dizia exatamente a mesma frase -- "e CONTADO, nao escrito a
+    # mao" -- e logo abaixo escrevia `quantas=duas` ou `quantas=tres` a mao. O
+    # comentario negava o codigo que o acompanhava, e o numero envelheceu na
+    # primeira vez que uma implementacao entrou (o Lua levou de tres para
+    # quatro, e o C# para cinco, sem que nada acusasse).
+    #
+    # Agora `CONCORDAM` e incrementado por cada comparacao que PASSA, entao em
+    # modo sem Godot ele da 4 e com Godot da 5, sem ninguem decidir isso.
+    case "$CONCORDAM" in
+        1) quantas=uma ;;   2) quantas=duas ;;  3) quantas=tres ;;
+        4) quantas=quatro ;; 5) quantas=cinco ;; 6) quantas=seis ;;
+        *) quantas="$CONCORDAM" ;;
+    esac
     printf '
 %s -- %s implementacoes concordam byte a byte,
 ' "$(verde PASSOU)" "$quantas"

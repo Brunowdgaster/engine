@@ -1,1 +1,12 @@
 build/
+
+# Artefatos do .NET, pelo mesmo padrao do p13-legacy-bridge: o que se
+# versiona e o Sim.cs e o sim.csproj, e a suite reconstroi o resto. Um bin/
+# commitado da modificacao fantasma a cada build -- classe de defeito que
+# este portfolio ja encontrou no cache do Scala (p05), no do Elm (p04), no
+# build/repos.txt (p12) e no .Random.seed (p13).
+**/bin/
+**/obj/
+
+# Os .spv sao gerados pelo shaders/confere.sh a cada execucao.
+*.spv
