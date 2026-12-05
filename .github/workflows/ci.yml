@@ -57,6 +57,18 @@ jobs:
           # errado.
           DEBIAN_FRONTEND: noninteractive
         run: |
+          # O `universe` NAO vem habilitado neste runner. Descoberto pelo
+          # diagnostico do proprio passo: `apt-cache search godot` nao
+          # devolveu pacote Godot nenhum -- so coisas de Go chamadas
+          # `godotenv` -- e `apt-cache policy godot3` mostrou
+          # `Candidate: (none)` com a tabela de versoes VAZIA.
+          #
+          # Tabela vazia e diferente de "versao errada": significa que o
+          # componente inteiro esta fora das fontes, e nao que o pacote sumiu.
+          # Sem o diagnostico no log, o `exit 100` do apt levaria a trocar o
+          # nome do pacote de novo -- que foi o palpite que eu ja tinha feito
+          # uma vez.
+          sudo add-apt-repository -y universe
           sudo apt-get update -qq
           # `godot3-server` e a build HEADLESS de verdade: nenhum
           # renderizador, nada de OpenGL. A primeira versao deste passo pedia
