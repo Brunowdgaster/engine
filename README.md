@@ -149,6 +149,41 @@ Isso não virou preferência estética: a CI respondeu
 de servidor instalou normalmente. As duas produzem a **mesma saída byte a
 byte** — verificado antes da troca, não depois.
 
+## O Godot roda localmente, e a CI não consegue instalá-lo
+
+A concordância **C++ == GDScript** é verificada localmente e está verde. A CI
+**não** a verifica, e isso está dito na saída da própria suíte em vez de
+escondido atrás de um check verde.
+
+O motivo foi estabelecido com evidência, em três idas:
+
+1. `apt-get install godot3` → `Package 'godot3' has no installation candidate`.
+   *Palpite: nome errado do pacote.*
+2. Troquei para `godot3-server` → `Unable to locate package`.
+   *Palpite: `universe` desabilitado.*
+3. `add-apt-repository -y universe` + `apt-get update` sem `-qq`, imprimindo o
+   estado real. O log respondeu:
+
+```
+Components: main universe restricted multiverse
+Total package names: 180113
+(nenhum pacote comecando com godot)
+```
+
+O `universe` **está** habilitado e o índice está completo — 180 mil nomes. O
+espelho usado pelo runner simplesmente não carrega Godot.
+
+> Os dois primeiros foram palpites meus, e o segundo me fez mudar duas coisas
+> de uma vez. A terceira ida não mudou comportamento nenhum — só diagnóstico —
+> e foi a que respondeu.
+
+Um trabalho de CI que não instalasse nada e passasse verde seria **pior que
+nenhum**: um selo sem conteúdo. Reproduza em qualquer máquina com o pacote:
+
+```bash
+sudo apt-get install -y godot3-server && P07_EXIGE=1 ./verifica.sh
+```
+
 ## Rodar
 
 ```bash
